@@ -6,7 +6,8 @@ Dedicated private prospect-research workspace for the **QUANTUM AI trading app o
 - Owner-only password login with signed bearer sessions.
 - Persistent PostgreSQL storage for leads, campaigns and activity.
 - Lead create/edit/delete, search, CSV import/export and source links.
-- Public buyer-intent discovery through Reddit public search and Hacker News public search.
+- Multi-source public buyer-intent discovery through Bluesky, Reddit, Lemmy, Mastodon, Hacker News and Google News.
+- Optional X recent-search and YouTube video-search integrations when official API credentials are configured.
 - Heuristic qualification scoring based on trading-topic relevance and explicit recommendation/purchase language.
 - URL deduplication and reviewable public source links.
 - Mobile-responsive installable web app and 200-qualified-leads/day target counter.
