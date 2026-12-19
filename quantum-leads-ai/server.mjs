@@ -12,10 +12,6 @@ const pool=process.env.DATABASE_URL?new Pool({connectionString:process.env.DATAB
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.json':'application/json','.png':'image/png','.ico':'image/x-icon'};
 const send=(res,status,data,headers={})=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store',...headers});res.end(JSON.stringify(data))};
 const readBody=req=>new Promise((resolve,reject)=>{let s='';req.on('data',c=>{s+=c;if(s.length>1e6)reject(Error('Request too large'))});req.on('end',()=>{try{resolve(s?JSON.parse(s):{})}catch{reject(Error('Invalid JSON'))}});req.on('error',reject)});
-const cookieName='qla_owner_session';
-const signSession=exp=>crypto.createHmac('sha256',process.env.SESSION_SECRET).update(String(exp)).digest('hex');
-function validSession(req){if(!process.env.SESSION_SECRET)return false;const raw=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1);if(!raw)return false;const [exp,sig]=raw.split('.');if(!/^\d+$/.test(exp||'')||Number(exp)<Date.now()||!sig)return false;const expected=signSession(exp);try{return crypto.timingSafeEqual(Buffer.from(sig,'hex'),Buffer.from(expected,'hex'))}catch{return false}}
-const sessionCookie=(value,maxAge)=>cookieName+'='+value+'; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age='+maxAge;
 function sameSecret(a,b){const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&crypto.timingSafeEqual(x,y)}
 
 async function log(event,detail=''){if(pool)await pool.query('INSERT INTO activity(event,detail) VALUES($1,$2)',[event,detail])}
