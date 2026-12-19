@@ -24,6 +24,13 @@ Start command: `cd quantum-leads-ai && npm start`
 
 The app creates its required tables and indexes on startup. Node.js 20 or newer is required.
 
+## Daily discovery automation
+A Render cron job can run `node daily-discovery.mjs` once per day. Configure the cron job with:
+- `DAILY_DISCOVERY_APP_URL`: `https://quantum-leads-ai-app.onrender.com`
+- `DAILY_DISCOVERY_TOKEN`: the same secret configured on the web service (never commit it).
+
+The job calls the private daily-discovery endpoint using a constant-time checked bearer token. It is idempotent per calendar day and records its result in the database.
+
 ## Discovery limits and responsible use
 The discovery endpoint searches public discussion indexes only. A matching public post is a research signal, not proof that its author is a buyer or a customer. Scores are heuristic, not an AI prediction. It does not scrape private accounts, collect private messages, harvest personal email addresses, or send email/DMs. Respect each platform's terms, rate limits, and applicable privacy rules. Reddit availability can vary due to access controls and rate limits.
 
