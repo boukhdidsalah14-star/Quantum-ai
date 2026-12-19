@@ -3,6 +3,7 @@ import {readFile,stat} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import crypto from 'node:crypto';
+import {discoverPublic} from './discovery.mjs';
 import pg from 'pg';
 const {Pool}=pg;
 const root=path.dirname(fileURLToPath(import.meta.url)),pub=path.join(root,'public');
@@ -13,52 +14,7 @@ const send=(res,status,data,headers={})=>{res.writeHead(status,{'content-type':'
 const readBody=req=>new Promise((resolve,reject)=>{let s='';req.on('data',c=>{s+=c;if(s.length>1e6)reject(Error('Request too large'))});req.on('end',()=>{try{resolve(s?JSON.parse(s):{})}catch{reject(Error('Invalid JSON'))}});req.on('error',reject)});
 async function log(event,detail=''){if(pool)await pool.query('INSERT INTO activity(event,detail) VALUES($1,$2)',[event,detail])}
 async function initDb(){if(!pool)throw Error('DATABASE_URL is not configured');await pool.query(`CREATE TABLE IF NOT EXISTS leads(id UUID PRIMARY KEY DEFAULT gen_random_uuid(),name TEXT NOT NULL,company TEXT DEFAULT '',email TEXT DEFAULT '',source TEXT DEFAULT '',source_url TEXT UNIQUE,status TEXT DEFAULT 'New',score INTEGER DEFAULT 0,intent TEXT DEFAULT '',notes TEXT DEFAULT '',created_at TIMESTAMPTZ DEFAULT NOW(),updated_at TIMESTAMPTZ DEFAULT NOW());CREATE TABLE IF NOT EXISTS campaigns(id UUID PRIMARY KEY DEFAULT gen_random_uuid(),name TEXT NOT NULL,audience TEXT DEFAULT '',message TEXT DEFAULT '',approved BOOLEAN DEFAULT FALSE,created_at TIMESTAMPTZ DEFAULT NOW(),updated_at TIMESTAMPTZ DEFAULT NOW());CREATE TABLE IF NOT EXISTS activity(id UUID PRIMARY KEY DEFAULT gen_random_uuid(),event TEXT NOT NULL,detail TEXT DEFAULT '',created_at TIMESTAMPTZ DEFAULT NOW());CREATE TABLE IF NOT EXISTS tracking_links(id UUID PRIMARY KEY DEFAULT gen_random_uuid(),code TEXT UNIQUE NOT NULL,name TEXT NOT NULL,destination TEXT NOT NULL,clicks INTEGER NOT NULL DEFAULT 0,created_at TIMESTAMPTZ DEFAULT NOW());CREATE TABLE IF NOT EXISTS tracking_events(id UUID PRIMARY KEY DEFAULT gen_random_uuid(),link_id UUID NOT NULL REFERENCES tracking_links(id) ON DELETE CASCADE,created_at TIMESTAMPTZ DEFAULT NOW());CREATE INDEX IF NOT EXISTS leads_created_at_idx ON leads(created_at DESC);CREATE INDEX IF NOT EXISTS leads_status_idx ON leads(status);`);await pool.query("ALTER TABLE leads ADD COLUMN IF NOT EXISTS score INTEGER DEFAULT 0, ADD COLUMN IF NOT EXISTS intent TEXT DEFAULT '', ADD COLUMN IF NOT EXISTS source_url TEXT");await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS leads_source_url_unique ON leads(source_url) WHERE source_url IS NOT NULL')}
-const topicPattern=/\\b(forex|fx trading|forex bot|trading bot|trading signals|automated trading|algorithmic trading|crypto trading|trading platform|metatrader|mt4|binary options|ai trading)\\b/i;
-const buyerPatterns=[
- /\\b(can anyone|could anyone|does anyone|anyone)\\s+(recommend|suggest|know)\\b/i,
- /\\b(any recommendations|recommendations for|suggestions for)\\b/i,
- /\\b(looking for|searching for|trying to find)\\b.{0,70}\\b(tool|platform|bot|software|signals|service)\\b/i,
- /\\b(which|what)\\s+(tool|platform|bot|service)\\b.{0,70}\\b(use|recommend|choose|best)\\b/i,
- /\\b(need|want)\\s+(a|an)\\s+.{0,45}\\b(bot|platform|tool|signals|trading software)\\b/i,
- /\\b(alternative to|anyone using|what do you use for)\\b/i
-];
-function scorePost(title,text){
- const t=(String(title||'')+' '+String(text||'')).toLowerCase();
- const isShowHn=/^\\s*show hn\\s*:/i.test(String(title||''));
- const isPromo=/\\b(we built|i built|launching|introducing|our product|my product|now available|check out)\\b/i.test(t);
- const topic=topicPattern.test(t);
- const intent=buyerPatterns.some(rx=>rx.test(t));
- if(isShowHn||isPromo||!topic||!intent)return {score:0,intent:'No verified buyer request'};
- return {score:85,intent:'Explicit request for a trading tool recommendation'};
-}
-async function fetchJson(url){const r=await fetch(url,{headers:{'user-agent':'QuantumLeadsAI/1.0 (public prospect research; contact: owner)'},signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('Source returned '+r.status);return r.json()}
-async function discover(query){
- const defaults=['AI forex trading tools','crypto trading bots','trading signals','automated trading','algorithmic trading'];
- const custom=String(query||'').trim();
- const queries=[...defaults,...(custom&&!defaults.includes(custom)?[custom]:[])];
- const found=[],errors=[],seen=new Set();
- for(const q of queries.slice(0,8)){
-  try{
-   const url='https://hn.algolia.com/api/v1/search_by_date?query='+encodeURIComponent(q)+'&tags=story&hitsPerPage=100';
-   const data=await fetchJson(url);
-   for(const p of data?.hits||[]){
-    const body=(p.title||'')+' '+(p.story_text||'');
-    const s=scorePost(body);
-    if(s.score<45)continue;
-    const sourceUrl=p.url||'https://news.ycombinator.com/item?id='+p.objectID;
-    if(seen.has(sourceUrl))continue;seen.add(sourceUrl);
-    found.push({name:p.author?'@'+p.author:'Hacker News member',company:'Hacker News',source:'Hacker News public search',source_url:sourceUrl,score:s.score,intent:s.intent+' | '+s.topic,notes:(p.title||'').slice(0,500),created_at:p.created_at||new Date().toISOString()});
-   }
-  }catch(e){errors.push('Hacker News ('+q+'): '+e.message)}
- }
- let added=0,duplicates=0;
- for(const x of found){
-  const r=await pool.query(`INSERT INTO leads(name,company,email,source,source_url,status,score,intent,notes,created_at,updated_at) VALUES($1,$2,'',$3,$4,$5,$6,$7,$8,$9,NOW()) ON CONFLICT(source_url) DO NOTHING RETURNING id`,[x.name,x.company,x.source,x.source_url,x.score>=70?'Qualified':'New',x.score,x.intent,x.notes,x.created_at]);
-  if(r.rowCount)added++;else duplicates++;
- }
- await log('discovery.completed',`queries=${queries.slice(0,8).join(';')}; added=${added}; duplicates=${duplicates}`);
- return {query:queries.join(' | '),scanned:found.length,added,duplicates,results:found.slice(0,50),sources:['Hacker News public search (5 targeted queries)'],errors,note:'Searches Hacker News discussions only. Saves only genuine question posts with an explicit request for a trading-tool recommendation and a matching Forex/crypto topic. Product launches and Show HN promotions are excluded. Every review link opens the original discussion. Reddit is not used because its public endpoint is returning 403. Results are research signals, not confirmed buyers. No email addresses, private data or outreach are collected.'}
-}
+async function discover(query){return discoverPublic(query,pool,log)}
 async function app(req,res){const u=new URL(req.url,'http://localhost'),p=u.pathname,m=req.method;
  if(p==='/api/health'&&m==='GET'){let db='not_configured';try{if(pool){await pool.query('SELECT 1');db='connected'}}catch{db='error'}return send(res,db==='connected'?200:503,{ok:db==='connected',app:'Quantum Leads AI',runtime:'Render',database:db,discoverySources:['Reddit public search','Hacker News public search']})}
  if(p==='/api/internal/daily-discovery'&&m==='POST'){try{const prior=await pool.query("SELECT 1 FROM activity WHERE event='discovery.daily' AND created_at::date=CURRENT_DATE LIMIT 1");if(prior.rowCount)return send(res,200,{ok:true,skipped:true,note:'Daily discovery already ran today.'});const result=await discover('people actively looking for AI forex trading tools, crypto trading platforms, automated trading and trading signals');await log('discovery.daily',`added=${result.added}; duplicates=${result.duplicates}`);return send(res,200,{ok:true,run_at:new Date().toISOString(),...result})}catch(e){console.error('Daily discovery failed',e);return send(res,502,{ok:false,error:e.message})}}
