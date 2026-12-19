@@ -1,0 +1,20 @@
+name: Quantum Leads AI daily discovery
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/quantum-leads-daily-discovery.yml
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run daily public prospect discovery
+        env:
+          DAILY_TOKEN: ${{ secrets.QUANTUM_LEADS_DAILY_TOKEN }}
+        run: |
+          test -n "$DAILY_TOKEN" || { echo "Missing QUANTUM_LEADS_DAILY_TOKEN repository secret"; exit 1; }
+          curl --fail-with-body --silent --show-error --max-time 180 -X POST -H "Authorization: Bearer $DAILY_TOKEN" -H "Content-Type: application/json" https://quantum-leads-ai-app.onrender.com/api/internal/daily-discovery
