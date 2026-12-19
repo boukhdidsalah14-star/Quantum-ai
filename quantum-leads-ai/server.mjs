@@ -23,6 +23,7 @@ async function initDb(){if(!pool)throw Error('DATABASE_URL is not configured');a
 async function discover(query){return discoverPublic(query,pool,log)}
 async function app(req,res){const u=new URL(req.url,'http://localhost'),p=u.pathname,m=req.method;
  if(p==='/api/health'&&m==='GET'){let db='not_configured';try{if(pool){await pool.query('SELECT 1');db='connected'}}catch{db='error'}return send(res,db==='connected'?200:503,{ok:db==='connected',app:'Quantum Leads AI',runtime:'Render',database:db,discoverySources:['Bluesky','Reddit','Lemmy','Mastodon','Hacker News','Google News',...(process.env.X_BEARER_TOKEN?['X']:[]),...(process.env.YOUTUBE_API_KEY?['YouTube']:[])]})}
+ if(p==='/api/session'&&m==='GET')return send(res,validSession(req)?200:401,{authenticated:validSession(req)});
  if(p==='/api/login'&&m==='POST'){let x;try{x=await readBody(req)}catch{return send(res,400,{error:'Invalid request'})}if(!process.env.OWNER_PASSWORD||!process.env.SESSION_SECRET)return send(res,503,{error:'Owner login is not configured. Set OWNER_PASSWORD and SESSION_SECRET in Render.'});if(!sameSecret(x.password||'',process.env.OWNER_PASSWORD))return send(res,401,{error:'Incorrect password.'});const exp=String(Date.now()+12*60*60*1000);return send(res,200,{ok:true},{'set-cookie':sessionCookie(exp+'.'+signSession(exp),12*60*60)})}
  if(p==='/api/logout'&&m==='POST')return send(res,200,{ok:true},{'set-cookie':sessionCookie('',0)});
  if(p.startsWith('/api/')&&!validSession(req))return send(res,401,{error:'Please sign in to your private workspace.'});
