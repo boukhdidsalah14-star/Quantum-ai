@@ -18,3 +18,6 @@
 
 /* Growth tools */
 .content-piece{border:1px solid var(--line);border-radius:12px;padding:13px;margin:10px 0;background:#0b1423}.content-piece pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#c8d8ea;font:12px/1.6 ui-monospace,monospace;margin:10px 0}.content-piece button{padding:7px 12px}.compact-stats{grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 0}.tracking-rows{max-height:480px;overflow:auto}.tracking-rows .campaign-item{overflow-wrap:anywhere}.tracking-rows .source-link{word-break:break-all}
+
+/* Hard-hide any obsolete login overlay left in an installed browser/PWA cache. */
+#authGate,.auth-gate,.auth-overlay,#loginGate{display:none!important;visibility:hidden!important;pointer-events:none!important}
