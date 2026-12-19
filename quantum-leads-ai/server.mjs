@@ -14,7 +14,7 @@ const send=(res,status,data,headers={})=>{res.writeHead(status,{'content-type':'
 const readBody=req=>new Promise((resolve,reject)=>{let s='';req.on('data',c=>{s+=c;if(s.length>1e6)reject(Error('Request too large'))});req.on('end',()=>{try{resolve(s?JSON.parse(s):{})}catch{reject(Error('Invalid JSON'))}});req.on('error',reject)});
 const cookieName='qla_owner_session';
 const signSession=exp=>crypto.createHmac('sha256',process.env.SESSION_SECRET).update(String(exp)).digest('hex');
-function validSession(req){if(!process.env.SESSION_SECRET)return false;const raw=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1);if(!raw)return false;const [exp,sig]=raw.split('.');if(!/^\\d+$/.test(exp||'')||Number(exp)<Date.now()||!sig)return false;const expected=signSession(exp);try{return crypto.timingSafeEqual(Buffer.from(sig,'hex'),Buffer.from(expected,'hex'))}catch{return false}}
+function validSession(req){if(!process.env.SESSION_SECRET)return false;const raw=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1);if(!raw)return false;const [exp,sig]=raw.split('.');if(!/^\d+$/.test(exp||'')||Number(exp)<Date.now()||!sig)return false;const expected=signSession(exp);try{return crypto.timingSafeEqual(Buffer.from(sig,'hex'),Buffer.from(expected,'hex'))}catch{return false}}
 const sessionCookie=(value,maxAge)=>cookieName+'='+value+'; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age='+maxAge;
 function sameSecret(a,b){const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&crypto.timingSafeEqual(x,y)}
 
